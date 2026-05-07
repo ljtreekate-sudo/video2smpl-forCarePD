@@ -1,0 +1,59 @@
+# Python bytecode and build artifacts
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+build/
+dist/
+develop-eggs/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+pip-wheel-metadata/
+share/python-wheels/
+.installed.cfg
+*.egg
+MANIFEST
+.Python
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Tool caches and logs
+.pytest_cache/
+.ipynb_checkpoints/
+*.log
+
+# OS and IDE files
+.DS_Store
+**/.DS_Store
+.vscode/
+.idea/
+
+# Generated outputs and downloads
+results/
+video2/
+lightning_logs/
+data_protect/
+pretrain/
+data/
+wheels/
+
+# Large model/checkpoint files
+*.pt
+*.pth
+*.ckpt
+*.npz
+
+# Misc temporary files
+*.tmp
+
+# Vendored dependency that can be fetched during setup
+python_libs/chumpy/

@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the original PromptHMR paper and repository."
+title: "PromptHMR"
+authors:
+  - family-names: Wang
+    given-names: Yufu
+  - family-names: Sun
+    given-names: Yu
+  - family-names: Patel
+    given-names: Priyanka
+  - family-names: Daniilidis
+    given-names: Kostas
+  - family-names: Black
+    given-names: Michael J.
+  - family-names: Kocabas
+    given-names: Muhammed
+version: "2025-fork"
+repository-code:
+  type: git
+  url: https://github.com/yufu-wang/PromptHMR
+  access-date: 2026-05-08
+preferred-citation:
+  type: article
+  title: "PromptHMR: Promptable Human Mesh Recovery"
+  authors:
+    - Wang, Yufu
+    - Sun, Yu
+    - Patel, Priyanka
+    - Daniilidis, Kostas
+    - Black, Michael J.
+    - Kocabas, Muhammed
+  year: 2025
+  doi: ""

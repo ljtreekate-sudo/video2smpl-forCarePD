@@ -1,0 +1,85 @@
+# 进入仓库
+cd /path/to/PromptHMR-main
+
+#虚拟环境创建与激活
+wsl
+wsl -d Ubuntu
+wsl -u root
+#bash（退出原有环境）
+
+conda create -n phmr2 python=3.12 -y
+conda activate phmr2
+
+#在wsl中安装必要的系统依赖
+    #没有 sudo 权限，可以用 conda 的编译器包
+    #conda install -c conda-forge compilers gcc_linux-64 gxx_linux-64
+    # 升级 pip 并安装 gdown
+    #pip install --upgrade pip setuptools wheel
+    #pip install gdown
+    # 安装 PyTorch 2.6 + cu126（与仓库脚本对应）
+    #pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cu126
+    # 从 conda-forge 获取二进制包（更可靠）
+    conda install -c conda-forge pyliblzfse -y
+# 用仓库脚本创建 conda env 并安装（推荐：2.6/cu126，阅读readme还有别的备选）
+bash scripts/install.sh --pt_version=2.6 --world-video=true
+    #手动下载wheels
+    #world-video wheels（用于 PyTorch 2.6 / cu126，包含 sam2、detectron2、droid_backends、lietorch 等）: 
+     # https://drive.google.com/drive/folders/151gPvMaUWok_pDQT6h8Rpvk_rCcKvcWZ?usp=sharing
+    #下载后放到仓库目录下的 data/wheels/。
+    # pip install data/wheels/*cp312*.whl
+pip install -r requirements.txt
+    # conda install -c conda-forge opencv ffmpeg -y
+# （如果脚本没有把 SMPL/预训练下载完，单独运行）
+bash scripts/fetch_smplx.sh   # 需要 SMPL/SMPL-X 账号
+bash scripts/fetch_data.sh
+
+# 激活环境并运行 demo（示例）
+conda activate phmr2
+export CUDA_VISIBLE_DEVICES=0
+python scripts/demo_video.py --input-video data/examples/video.mp4 --static_camera
+
+#后续建议你用这个命令避免“跑完不退出”
+PROMPTHMR_BATCH_SIZE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+python scripts/demo_video.py --input-video data/examples/video2.mp4 --static_camera --no-run-viser
+
+
+#问题
+可能需要手动安装cv2和torch-scatter（确认好版本再安装）
+sudo apt update && sudo apt install -y build-essential cmake python3-dev
+pip install --no-binary :all: torch-scatter -f https://data.pyg.org/whl/torch-2.6.0+cu126.html
+# 安装系统编译依赖（WSL/Ubuntu）
+sudo apt update && sudo apt install -y build-essential cmake python3-dev
+pip install --upgrade pip setuptools wheel
+# 使用 --no-build-isolation 让构建使用当前 env 中已安装的 torch
+pip install --no-build-isolation --no-binary :all: torch-scatter -f https://data.pyg.org/whl/torch-2.6.0+cu126.html
+
+我的目标是将单人运动视频转换为smpl格式，但是目前出现错误，请帮我解决所有运行中遇到的问题直到成功实现目标。（让AI修改）
+关键问题都修过了（ffprobe/ffmpeg、权重路径、离线CLIP、chumpy+Py3.12+NumPy2兼容、8GB显存OOM）
+
+加入smplx transfer准备：
+（官方 transfer_model 必需）：
+缺少 psbody.mesh
+缺少 torch-trust-ncg（torchtrustncg）
+
+建议补装（在 WSL 内）：
+source /home/devcontainers/miniconda3/etc/profile.d/conda.sh
+conda activate phmr2
+pip install -r /mnt/d/pose2smpl/PromptHMR-main/smplx-main/transfer_model/requirements.txt
+pip install git+https://github.com/MPI-IS/mesh.git
+pip install git+https://github.com/vchoutas/torch-trust-ncg.git
+除了环境，运行前还存在什么问题
+官方 transfer_model 数据不完整：你的 smplx-main 下 transfer_data 目前只有 support_data，缺少官方对应关系文件（如 smplx2smpl_deftrafo_setup.pkl 等），所以官方拟合流程仍会失败。
+官方流程输入不是参数序列，而是网格序列：需要先把 results.pkl 导出成每帧 OBJ（仓库里已有 export_results_pkl_to_smplx_objs.py）。
+官方配置路径要对齐：smplx2smpl.yaml 默认依赖 meshes/smplx、deformation_transfer_path、body_model folder，三者都要存在且一致。
+官方输出不是 CARE-PD 直接可训练格式：transfer_model 输出偏“每帧拟合结果”，还需要再汇总/重排成 CARE-PD 的 subject->walk 结构。
+
+因为transfer_model 的 dataclass 写法与 Python 3.12 不兼容（mutable default）。我会补丁修复这些配置类，避免你被迫降 Python 版本。
+放纵AI对transfer_model相关文件做了大改
+python write_obj.py --model-folder ../models/ --motion-file ../transfer_data/support_data/github_data/amass_sample.npz --output-folder ../transfer_data/meshes/amass_sample/
+python -m transfer_model --exp-cfg config_files/smplh2smplx_as.yaml
+python merge_output.py --gender neutral ../output
+python main.py --exp-cfg config_files/smplx2smpl.yaml
+
+
+
+wsl -d Ubuntu bash -lc "source /home/devcontainers/miniconda3/etc/profile.d/conda.sh; cd /mnt/d/pose2smpl/PromptHMR-main; conda run -n phmr2 python convert_prompthmr_to_carepd.py --input-results results.pkl --output-pkl carepd_smpl_labeled.pkl --fps 30 --subject-prefix prompthmr --walk-prefix video2 --updrs-gait 0 --medication off --other external_video --export-6d-npz results/video2/carepd_6d_labeled.npz"

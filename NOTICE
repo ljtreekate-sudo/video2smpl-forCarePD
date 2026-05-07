@@ -1,0 +1,12 @@
+Derived from: yufu-wang/PromptHMR
+Repository: https://github.com/yufu-wang/PromptHMR
+
+Modifications in this fork:
+- Added one-click installation scripts for Windows/WSL and automated environment setup.
+- Added conversion utilities to export results compatible with the CAREPD database.
+
+Modifications by: treeka
+Date: 2026-05-08
+
+This repository is a derivative work. Users must comply with the original project's
+license terms. See the included LICENSE file for license details and restrictions.
