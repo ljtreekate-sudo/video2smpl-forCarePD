@@ -71,6 +71,9 @@ class Pipeline:
             masks = segment.segment_subjects(self.images)
 
         elif self.cfg.tracker == 'sam2':
+            # When using static camera assumption, DeepLabV3 segmentation can be skipped
+            # and a per-frame union mask will be constructed from SAM propagated masks.
+            use_deeplab = False if self.cfg.static_cam else True
             tracks, masks = detect_segment_track_sam(
                 self.images, 
                 self.seq_folder, 
@@ -82,7 +85,8 @@ class Pipeline:
                 det_thresh=self.cfg.det_thresh,
                 score_thresh=self.cfg.det_score_thresh,
                 height_thresh=self.cfg.det_height_thresh,
-                bbox_interp=self.cfg.bbox_interp
+                bbox_interp=self.cfg.bbox_interp,
+                use_deeplab=use_deeplab
             )
             
         self.results['masks'] = masks

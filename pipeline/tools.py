@@ -113,7 +113,7 @@ def detect_track(images, savedir=None, visualization=False,
 def detect_segment_track_sam(images, out_path, paths_dict, debug_masks, sam2_type, 
                              detector_type='detectron2', filter_ng_points=False, kp_thres=0.1, 
                              num_max_people=10, height_thresh=0.3, score_thresh=0.4, det_thresh=0.5, 
-                             bbox_interp=False):
+                             bbox_interp=False, use_deeplab=True):
     from torch.utils.data import DataLoader
     from torchvision.models.segmentation import DeepLabV3_ResNet50_Weights
     from detectron2.config import get_cfg
@@ -121,27 +121,28 @@ def detect_segment_track_sam(images, out_path, paths_dict, debug_masks, sam2_typ
     from .utils_detectron2 import DefaultPredictor
     
     device = 'cuda'
-    segm_model = torch.hub.load('pytorch/vision:v0.10.0', 'deeplabv3_resnet50', 
-                                weights=DeepLabV3_ResNet50_Weights.DEFAULT).to(device)
-    segm_model.eval()
-    
-    segm_dataloader = DataLoader(ImageFolder(images), batch_size=8, shuffle=False, 
-                                    num_workers=4 if os.cpu_count() > 4 else os.cpu_count())
+    deeplab_masks = None
+    if use_deeplab:
+        segm_model = torch.hub.load('pytorch/vision:v0.10.0', 'deeplabv3_resnet50', 
+                                    weights=DeepLabV3_ResNet50_Weights.DEFAULT).to(device)
+        segm_model.eval()
+        segm_dataloader = DataLoader(ImageFolder(images), batch_size=8, shuffle=False, 
+                                        num_workers=4 if os.cpu_count() > 4 else os.cpu_count())
 
-    deeplab_masks = []
-    for batch in segm_dataloader:
-        for k, v in batch.items():
-            if isinstance(v, torch.Tensor):
-                batch[k] = v.to(device)
+        deeplab_masks = []
+        for batch in segm_dataloader:
+            for k, v in batch.items():
+                if isinstance(v, torch.Tensor):
+                    batch[k] = v.to(device)
                 
-        with torch.no_grad():
-            output = segm_model(batch['img'])['out']
-        mask = (output.argmax(1) == 15).to(torch.float) # the max probability is the person class
-        mask = mask.cpu()
-        deeplab_masks.append(mask > 0.5)
-    deeplab_masks = torch.cat(deeplab_masks, dim=0)
-    masks = deeplab_masks.cpu().numpy()
-    del deeplab_masks
+            with torch.no_grad():
+                output = segm_model(batch['img'])['out']
+            mask = (output.argmax(1) == 15).to(torch.float) # the max probability is the person class
+            mask = mask.cpu()
+            deeplab_masks.append(mask > 0.5)
+        deeplab_masks = torch.cat(deeplab_masks, dim=0)
+        masks = deeplab_masks.cpu().numpy()
+        del deeplab_masks
     
     sam2_registry = {
         'tiny': {
@@ -411,9 +412,35 @@ def detect_segment_track_sam(images, out_path, paths_dict, debug_masks, sam2_typ
     keep_track_ids = list(track_results.keys())[:num_max_people]
     track_results = {k: v for k, v in track_results.items() if k in keep_track_ids}
     
+    # If deeplab was not used, build a global per-frame union mask from SAM track masks
+    if not use_deeplab:
+        # initialize with False masks
+        if len(images) > 0:
+            if isinstance(images[0], str):
+                import cv2 as _cv2
+                h, w = _cv2.imread(images[0]).shape[:2]
+            else:
+                h, w = images[0].shape[:2]
+            masks = np.zeros((len(images), h, w), dtype=bool)
+            for tr in track_results.values():
+                for idx, f in enumerate(tr['frames']):
+                    if idx < len(tr['masks']):
+                        m = tr['masks'][idx]
+                        # some masks may have different size, try to resize if needed
+                        if m.shape != (h, w):
+                            import cv2 as _cv2
+                            m = _cv2.resize(m.astype('uint8'), (w, h), interpolation=_cv2.INTER_NEAREST).astype(bool)
+                        masks[f] = np.logical_or(masks[f], m)
+        else:
+            masks = np.zeros((0, 0, 0), dtype=bool)
+
     del detector
     del predictor
-    del segm_model
+    if use_deeplab:
+        try:
+            del segm_model
+        except Exception:
+            pass
 
     return track_results, masks
 
